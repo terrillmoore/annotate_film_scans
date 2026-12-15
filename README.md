@@ -1,6 +1,6 @@
 # Annotate Film Scans
 
-`annotate_film_scans` is used for batch annotation of collections of JPEG, TFF, PSD, etc. files created by commercial scanning of rolls of film.
+`annotate_film_scans` annotates a roll's worth of film scans (JPEG, TIFF, PSD, DNG, or camera raw files such as RW2 and ARW) with the shot information: capture time, camera, lens, film, exposure, development. The scans may come from a lab or from a scanner or camera of your own.
 
 <!-- TOC depthFrom:2 updateOnSave:true -->
 
@@ -13,6 +13,7 @@
 - [Reference](#reference)
     - [Command line options](#command-line-options)
     - [Shot-info file](#shot-info-file)
+    - [Scanner metadata](#scanner-metadata)
 - [Settings](#settings)
     - [Where settings live](#where-settings-live)
     - [Setting up your settings](#setting-up-your-settings)
@@ -24,7 +25,7 @@
     - [Author](#author)
     - [Status](#status)
     - [Future Directions](#future-directions)
-    - [Prerequisites](#prerequisites)
+    - [Tested systems](#tested-systems)
     - [License](#license)
 
 <!-- /TOC -->
@@ -35,7 +36,7 @@ I keep notes (more or less carefully) about exposure, lens used, filters, etc. I
 
 I tried various manual approaches, but it was too tedious and error prone (and I don't have enough time to deal with the error-prone part, nor for waiting for mouse clicks).
 
-So I wrote `annotate_film_scans`, which can do all of these things. I confess that I did quite a bit of reverse engineering of existing tools, particularly AnalogExif, to find out how things were being tagged. I did not do deep research into the standards; I did just enough work to get something that works for me. It may work for you, but it's current state I anticipate that some aspects of my workflow are hard coded and may need further abstraction.
+So I wrote `annotate_film_scans`, which can do all of these things. I confess that I did quite a bit of reverse engineering of existing tools, particularly AnalogExif, to find out how things were being tagged. I did not do deep research into the standards; I did just enough work to get something that works for me. It may work for you, but in its current state I expect that some aspects of my workflow are hard coded and may need further abstraction.
 
 Your cameras, lenses, author name, and so forth go in your own [settings](#settings) directory; the program only has general-purpose entries (common films, commercial labs, standard processes and developers) built in.
 
@@ -122,7 +123,7 @@ annotate-film-scans passes its own exiftool configuration file (defining the Ana
 2. List the directory and sort by name.
 3. Look at the shots with a previewer, and determine whether the order matches the order of exposure on the film or is reversed. My providers generally reverse rolls.
 4. Note whether there are any skipped negatives. For example, on one of my cameras, shot 1 is almost always skipped, because the film window is in the wrong place for modern film. My notes start with 2, and I don't want to have to worry about this; so there's a way to skip 1 (or any other shot index on a roll).
-5. Create a .csv file in the same directory that describes each shot. The .csv file describes at least shot per line. In the common case (for me) where several sequential shots are the same, there's an easy way to annotate this.  See the sample files below for examples of how to do this.
+5. Create a .csv file in the same directory that describes each shot. Each line of the .csv file describes at least one shot. In the common case (for me) where several sequential shots are the same, there's an easy way to annotate this.  See the sample files below for examples of how to do this.
 6. Create a temporary directory for the output results. On macOS, I use the following command:
 
    ```bash
@@ -177,7 +178,7 @@ Frame,  Frame2, Exposure,       Aperture,       Filter, Date,           Time,   
 11|     |     skip
 12|     |     1/400|          f/22|           UV|     |               10:40:00-04:00
 
-Some things to observe.  I only need to state the camera, film, lab, and process on the first line; the tool keeps these the same unless you change them in a subequent line.
+Some things to observe.  I only need to state the camera, film, lab, and process on the first line; the tool keeps these the same unless you change them in a later line.
 
 Also, I only need to state the date and time on the first shot in a series. Later shots without a time are placed after the previous shot, 30 seconds apart by default (set with `--time-delta` or `TimeDelta:` in the header), so they sort in shooting order.
 
@@ -199,7 +200,7 @@ annotate-film-scans -d /tmp/tagged --shot-info-file ~/Library/CloudStorage/Dropb
 
 I start by saying `--dry-run`; that way the program will run quickly and find any errors in the `.csv` file. I use `-vv` (or even `-vvv`), which allows me to review what the program is going to do.
 
-After I'm satisifed, I run the program again, without `--dry-run`:
+After I'm satisfied, I run the program again, without `--dry-run`:
 
 ```bash
 annotate-film-scans -d /tmp/tagged --shot-info-file ~/Library/CloudStorage/Dropbox/Photos/Scans/TheDarkroom/2023-06-16/00046736/shots-minolta-portra800.csv ~/Library/CloudStorage/Dropbox/Photos/Scans/TheDarkroom/2023-06-16/00046736/*.jpg -vv
@@ -227,13 +228,13 @@ usage: annotate_film_scans [-h] [--verbose] [--settings-dir {dir}] [--builtin-se
 
 The choices for `--camera`, `--lens`, `--scan-lens`, `--film`, `--lab`, `--process`, and `--author` are the entries in your settings; `annotate-film-scans --check-settings` lists them. Defaults come from the `defaults` section of the settings.
 
-Annotate film scans, coping and numbering appropriately
+Annotate film scans, copying and numbering them.
 
 Positional arguments:
 
 | Name                | Description
 |---------------------|------------
-|  `{InputFile}`        | Name of input file. Multiple input files may be specified. File
+|  `{InputFile}`        | scan file to annotate (JPEG, TIFF, PSD, DNG, or a camera raw file); give several, or a pattern such as `*.jpg`
 
 Options:
 
@@ -261,8 +262,12 @@ Options:
 | `--roll` _ROLL_       | Roll ID
 | <code>&#8209;&#8209;time&#8209;delta</code>&nbsp;_{time&#8209;delta}_,<br/>`-T` _{time-delta}_ | Assumed interval between shots in frame sequences (in seconds) (default 30)
 | <code>&#8209;&#8209;shot&#8209;info&#8209;file</code>&nbsp;_{shot&#8209;info&#8209;csv}_,<br/>`-s` _{shot-info-csv}_ | name of per-shot info file as a `.csv` or `.txt` file. The first row is a header defining the fields. The file may begin with file-wide settings using a YAML-like prefix delimited by lines consisting solely of "<code>&#8209;&#8209;</code>".
-| `--date` _{date-iso-8601}_ | base capture date/time for all images in this run; can be overridden on a shot-by-shot bases in the shot info file
+| `--date` _{date-iso-8601}_ | base capture date/time for all images in this run; can be overridden on a shot-by-shot basis in the shot info file
 | `--dry-run`, `-n`     | go through the motions, but don't write files
+| `--developer` _DEVELOPER_ | developer: a `developer` entry from your settings
+| `--development_time` _{devtime}_ | development time in minutes, `M` or `M:SS`
+| `--development_temperature` _{devtemp}_ | development temperature, degrees C
+| `--development_notes` _{notes}_ | development notes
 
 ### Shot-info file
 
@@ -404,27 +409,21 @@ The distribution files show up in the `dist` subdirectory at the top of the repo
 
 ## Notes on EXIF tags and AnalogExif
 
-This section is very brief jotted notes from looking at source code.
-
 The schema used by AnalogExif is described at https://analogexif.sourceforge.net/help/analogexif-xmp.php; its namespace is `http://analogexif.sourceforge.net/ns/`.
 
 Information that AnalogExif doesn't cover goes in the `AnnotateFilmScans` namespace, `https://github.com/terrillmoore/annotate_film_scans/ns/1.0/`, described by [`schema/AnnotateFilmScans.rdf`](schema/AnnotateFilmScans.rdf).
 
 exiftool doesn't know either namespace by itself; the program passes it `annotate_film_scans/exiftool.config` with `-config`.
 
-Special tags:
+exiftool reads both namespaces from the prefixes stored in the file, so `exiftool -G1` shows the tags without the config file.
 
-| Name                   | Comment
-|------------------------|---------------
-|`XMP:CameraSerialNumber` | Also copied to `EXIF:CameraSerialNumber`
-|`EXIF:FNumber`           | Also copied to `Composite:Aperture`?
-|`EXIF:ExposureTime`      | Also copied to `Composite:ShutterSpeed`?
+`Composite:Aperture` and `Composite:ShutterSpeed` are exiftool's own names for `FNumber` and `ExposureTime`; they are not stored in the file.
 
 ## Meta
 
 ### Git repo (for code and issues)
 
-https://github.com/terrillmoore/annotate-film-scans/
+https://github.com/terrillmoore/annotate_film_scans
 
 ### Author
 
@@ -432,7 +431,7 @@ Terry Moore
 
 ### Status
 
-2025-01-18: This tool is still a work in progress. It works well enough to be useful to others, especially for someone with a functional understanding of Python.
+2026-12-15: v3.1.0. Open work is tracked in the [issues](https://github.com/terrillmoore/annotate_film_scans/issues).
 
 ### Future Directions
 
@@ -440,10 +439,13 @@ Terry Moore
 * Add keywording and subject input, especially if we can validate.
 * Add json equivalent to the `.csv` input, so we can use JSON Schemas to pre-validate input in VS Code.
 * Add an option to generate a template for the CSV file.
+* Find the raw scan or the parallel negative for a converted file, to recover the scanner's serial number, lens and scan time (#19, part 2).
+* Scanner profiles in the settings (#19, part 3).
+* Load the user's `~/.ExifTool_config` together with ours (#22).
 
-### Prerequisites
+### Tested systems
 
-V3.0.0 was tested on macOS 26.5.2 arm64 (as reported by `sw_vers`) with Python 3.14.2 (under `uv`) and `exiftool` 13.55 (as reported by `exiftool -ver`).
+v3.1.0 was tested on macOS 26.5.2 arm64 (as reported by `sw_vers`) with Python 3.14.10 (under `uv`) and `exiftool` 13.68 (as reported by `exiftool -ver`).
 
 V3 has not been run end to end on Linux or Windows. The settings-directory logic for those systems is covered by unit tests (`make test`) only.
 

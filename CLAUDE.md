@@ -36,13 +36,13 @@ pytest, in `tests/`. Write tests first (red/green).
 
 Tests isolate themselves from the real user settings by setting `ANNOTATE_FILM_SCANS_CONFIG` to a temp directory (pytest `monkeypatch`). `App()` takes an optional `argv` list for this.
 
-Unit tests aren't enough for changes to `_copy()` or tag handling; also run a real roll (dry run, then real run to a scratch directory) and check the output with `exiftool -config annotate_film_scans/exiftool.config`. Without `-config`, exiftool won't show the custom XMP namespaces.
+Unit tests aren't enough for changes to `_copy()` or tag handling; also run a real roll (dry run, then real run to a scratch directory) and check the output with exiftool (`-G1` shows the XMP-AnalogExif and XMP-AnnotateFilmScans groups). exiftool reads the custom namespaces from the file's own prefixes; it needs `-config annotate_film_scans/exiftool.config` only to write them.
 
 ## Architecture
 
 Source modules in `annotate_film_scans/`:
 
-- **app.py** -- `App` class: argument parsing, settings loading, orchestration. Calls `exiftool` via `subprocess.run()` to read scanner make/model and to write metadata + copy files. `__main__.main()` creates `App()` and calls `App.run()`, which dispatches to annotate, `--init-settings`, or `--check-settings`. Settings options are parsed by a pre-parser first, because the settings supply the choices and defaults for the main parser.
+- **app.py** -- `App` class: argument parsing, settings loading, orchestration. Calls `exiftool` via `subprocess.run()` to read the scanner's tags (`scanner.READ_TAGS`) and to write metadata and copy files. `__main__.main()` creates `App()` and calls `App.run()`, which dispatches to annotate, `--init-settings`, or `--check-settings`. Settings options are parsed by a pre-parser first, because the settings supply the choices and defaults for the main parser.
 - **shotinfo.py** -- `ShotInfoFile` class: parses CSV files with an optional YAML-like header (delimited by `--`) for file-wide options. Handles property inheritance across rows, frame range expansion (`frame`/`frame2`), time propagation via timedelta, and conversion of shot info fields to EXIF/XMP tag dictionaries (`_expand_attrs()`).
 - **settings.py** -- loads the built-in `settings.json`, then `*.json` from the user's settings directory (`$ANNOTATE_FILM_SCANS_CONFIG`; `%APPDATA%\annotate-film-scans` on Windows; `$XDG_CONFIG_HOME` or `~/.config/annotate-film-scans` elsewhere), merging per entry (`null` deletes, `_` keys are comments, `defaults` section). Also `--check-settings` validation and `--init-settings` (copies `templates/`).
 - **scanner.py** -- scanner metadata: the tags `App._read_scanner()` reads, the scanner tags made from them (`scanner_tags()`, `scan_lens_tags()`), which files keep IFD0 Make/Model (`keeps_ifd0_make()`), and the standard tags to delete (`clear_unset_tags()`).
@@ -59,17 +59,20 @@ Source modules in `annotate_film_scans/`:
 - Output files are named `NNN-{original_name}`, where NNN is the frame number.
 - `--forward` controls whether input file order is preserved or reversed (default: reversed, matching how many labs scan negatives).
 - Dates: `ExifIFD:DateTimeOriginal`/`CreateDate` and the XMP capture dates (`XMP-photoshop:DateCreated`, `XMP-exif:DateTimeOriginal`) are the time the photo was taken. `ExifIFD:CreateDate` must stay the capture time, because some Adobe tool relies on it. `XMP-exif:DateTimeDigitized` and `XMP-AnnotateFilmScans:ScanDate` are the scan time.
-- Raw files (`scanner.RAW_SUFFIXES`, and Sony DNG): never change IFD0 Make/Model. Only ARW and RW2 (`scanner.TESTED_RAW_SUFFIXES`) and Sony DNG have been tested; the others get a warning, because vendor maker notes depend on them. The film camera goes in `XMP-AnnotateFilmScans:Make`/`Model` instead.
+- Raw files (`scanner.RAW_SUFFIXES`, and Sony DNG): never change IFD0 Make/Model, because vendor maker notes depend on them. Only ARW and RW2 (`scanner.TESTED_RAW_SUFFIXES`) and Sony DNG have been tested; the other raw formats get a warning. The film camera goes in `XMP-AnnotateFilmScans:Make`/`Model` instead.
 - Pass everything to exiftool as JSON on stdin (`-json=-`) with no other tag arguments: since exiftool 13.41, tag arguments next to `-json=` restrict the import. Every exiftool call goes through `App._exiftool()`, which puts `-config` first.
 - New XMP-AnnotateFilmScans tags must be added to `exiftool.config` (or exiftool silently drops them) and documented in `schema/AnnotateFilmScans.rdf`. Prefer an existing AnalogExif tag when there is one.
 - Scanner metadata (`scanner.py`): the scanner's values from the file go to `XMP-AnalogExif:Scanner*` and `XMP-AnnotateFilmScans:Scan*` tags, and override `ScanLens`/`ScanAperture`. Standard exposure, ISO, lens and serial tags that the shot doesn't set are deleted (value `"-"` with exiftool `-f`), so the scanner's values never pass for the film shot's. The README's "Scanner metadata" section is the reference.
 - The "Photo information" free-text comment (`XPComment`/`UserComment`) repeats the metadata where no tool can misinterpret it; keep it.
 
+## Version numbers
+
+Every branch that changes code advances `version` in `pyproject.toml` (and runs `uv lock`), even when no release is planned: to the next beta, `X.Y.ZbN` (uv won't accept `-preN`), then `bN+1` on later branches. A release adds features in a minor version (`X.Y+1.0`); a patch version (`X.Y.Z+1`) only fixes bugs.
+
 ## Releasing
 
-1. Bump `version` in `pyproject.toml`, run `uv lock`, and commit as "This is version vX.Y.Z".
+1. Advance `version` in `pyproject.toml` to the release version, run `uv lock`, and commit as "This is version vX.Y.Z".
 2. Annotated tag `vX.Y.Z`, with a message like "YYYY-MM-DD: vX.Y.Z: summary".
 3. `uv build --wheel`, install the wheel into a scratch venv and smoke-test it (`--version`, `--check-settings`), and check that its `settings.json` has no personal entries.
 4. `gh release create vX.Y.Z <wheel> --verify-tag`, with notes grouped as breaking changes, fixes, new, and known issues.
 
-Betas are `X.Y.ZbN` (uv won't accept `-preN`).

@@ -361,13 +361,13 @@ class App():
             "--date",
             metavar="{date-iso-8601}",
             type=datetime.fromisoformat,
-            help="base capture date/time for all images in this run; can be overridden on a shot-by-shot bases in the shot info file"
+            help="base capture date/time for all images in this run; can be overridden on a shot-by-shot basis in the shot info file"
         )
         parser.add_argument(
             "input_files",
             metavar="{InputFile}",
             nargs="+",
-            help="Name of an input file, generally a pattern ending in .jpg"
+            help="scan file to annotate (JPEG, TIFF, PSD, DNG, or a camera raw file); give several, or a pattern such as *.jpg"
             )
         parser.add_argument(
             "--dry-run", "-n",
