@@ -214,3 +214,21 @@ class TestScanner:
         tags = run_app(tmp_path, monkeypatch, CSV_BARE, { "IFD0:Make": make })
         assert "XMP-AnalogExif:ScannerMaker" not in tags
         assert tags[P + "ScannerNotes"] == make
+
+class TestUntestedRawWarning:
+    def test_once_per_suffix(self, tmp_path, monkeypatch, capsys):
+        cfg = tmp_path / "cfg"
+        cfg.mkdir()
+        (cfg / "settings.json").write_text(json.dumps(SETTINGS))
+        monkeypatch.setenv(S.ENV_SETTINGS_DIR, str(cfg))
+        (tmp_path / "out").mkdir()
+        img = tmp_path / "scan.jpg"
+        img.write_bytes(TINY_JPEG)
+        csv = tmp_path / "shots.csv"
+        csv.write_text(CSV)
+        app = App([ "-d", str(tmp_path / "out"), "-s", str(csv), str(img) ])
+        for name in ( "a.NEF", "b.nef", "c.CR3", "d.ARW", "e.tif" ):
+            app._warn_untested_raw(pathlib.Path(name))
+        err = capsys.readouterr().err
+        assert err.count("warning:") == 2
+        assert ".nef" in err and ".cr3" in err

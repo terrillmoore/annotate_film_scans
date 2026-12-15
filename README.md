@@ -327,6 +327,8 @@ A lens of `NO-LENS` or `Unknown`, and a focal length or f-number of 0, count as 
 
 The standard exposure, ISO, focal length, lens and serial-number tags (EXIF and XMP) are then cleared unless the shot-info file or settings give a value for them, so the scanner's settings aren't shown as the film shot's.
 
+Raw files keep the scanning camera's EXIF Make and Model, because the camera maker's notes may depend on them; the film camera goes in `XMP-AnnotateFilmScans:Make` and `Model`. Sony DNG files are treated the same way. Only ARW and RW2 files have been tested; other raw formats get the same treatment, with a warning.
+
 Files converted from a raw scan (for example, TIFFs from Photoshop) no longer carry the serial number, the lens, or the time of the scan; their `ScanDate` is the conversion time.
 
 ## Settings

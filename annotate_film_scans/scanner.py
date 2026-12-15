@@ -31,6 +31,10 @@ RAW_SUFFIXES = frozenset({
     ".sr2", ".srf", ".srw", ".x3f",
     })
 
+# Raw formats tested with annotate-film-scans. The others are treated
+# the same way, with a warning.
+TESTED_RAW_SUFFIXES = frozenset({ ".arw", ".rw2" })
+
 # exiftool arguments for the read pass; with -s and no -G, the JSON keys
 # are the bare tag names.
 READ_TAGS = [
@@ -68,6 +72,9 @@ _NO_LENS = re.compile(r"no[- ]lens|^unknown|^n/a$|^none$|^-*$", flags=re.IGNOREC
 
 def is_raw(path: pathlib.Path) -> bool:
     return path.suffix.lower() in RAW_SUFFIXES
+
+def is_untested_raw(path: pathlib.Path) -> bool:
+    return is_raw(path) and path.suffix.lower() not in TESTED_RAW_SUFFIXES
 
 def keeps_ifd0_make(path: pathlib.Path, file_values: dict) -> bool:
     """ True if IFD0 Make/Model must not change (raw files and Sony DNGs) """

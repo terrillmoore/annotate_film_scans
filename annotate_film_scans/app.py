@@ -72,6 +72,7 @@ class App():
             raise self.Error(f"Can't find exiftool config file: {self.exiftool_config}")
 
         self.settings_args = pre_args
+        self.warned_raw_suffixes = set()
         self.exiftool_version_checked = False
         if pre_args.settings_dir is not None:
             self.settings_dir = pre_args.settings_dir.expanduser()
@@ -552,6 +553,7 @@ class App():
         # Raw files: vendor maker notes depend on IFD0 Make/Model, so the
         # film camera goes in our namespace instead.
         if scanner.keeps_ifd0_make(inpath, file_values):
+            self._warn_untested_raw(inpath)
             for tag in ("Make", "Model"):
                 if "IFD0:" + tag in settings:
                     settings["XMP-AnnotateFilmScans:" + tag] = settings.pop("IFD0:" + tag)
@@ -593,6 +595,17 @@ class App():
             subprocess.run(args, input=json_settings_str, check=True, text=True)
         else:
             self.log.info("(skipping copy due to --dry-run)")
+
+    # once per suffix: raw formats other than those tested
+    def _warn_untested_raw(self, inpath: pathlib.Path) -> None:
+        suffix = inpath.suffix.lower()
+        if not scanner.is_untested_raw(inpath) or suffix in self.warned_raw_suffixes:
+            return
+        self.warned_raw_suffixes.add(suffix)
+        self._warn(
+            f"{suffix} files haven't been tested: IFD0 Make/Model are left as the scanning camera's "
+            "(the film camera goes in XMP-AnnotateFilmScans:Make/Model); check the output in your raw converter"
+            )
 
     def _analogexif_to_comment(self, settings: dict) -> dict:
         pattern = re.compile(r"(XMP-AnalogExif|Exif|XMP|ExifIFD|XMP-AnnotateFilmScans):(.*)", flags=re.IGNORECASE)

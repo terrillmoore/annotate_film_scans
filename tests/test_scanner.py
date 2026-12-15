@@ -74,6 +74,15 @@ class TestKeepsIfd0Make:
     def test_tif(self):
         assert not scanner.keeps_ifd0_make(pathlib.Path("a.tif"), { "Make": "SONY" })
 
+class TestUntestedRaw:
+    @pytest.mark.parametrize("name", [ "a.ARW", "a.rw2", "a.dng", "a.tif", "a.jpg" ])
+    def test_tested_or_not_raw(self, name):
+        assert not scanner.is_untested_raw(pathlib.Path(name))
+
+    @pytest.mark.parametrize("name", [ "a.NEF", "a.cr3", "a.raf" ])
+    def test_untested(self, name):
+        assert scanner.is_untested_raw(pathlib.Path(name))
+
 class TestScannerTags:
     def test_rw2(self):
         t = tags("_1010676.RW2", RW2)
