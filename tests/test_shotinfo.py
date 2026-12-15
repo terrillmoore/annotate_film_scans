@@ -24,6 +24,7 @@ from annotate_film_scans import settings as S
 
 SETTINGS = {
     "camera": { "Cam": { "IFD0:Make": "Maker", "IFD0:Model": "Model" } },
+    "lens": { "Macro": { "XMP:LensManufacturer": "Lumix", "XMP:LensModel": "Macro 30", "EXIF:FocalLength": "30.0 mm" } },
     }
 
 def read_shots(tmp_path, monkeypatch, csv_text: str, nfiles: int = 1, extra_args: list = []) -> dict:
@@ -263,3 +264,62 @@ class TestTimePropagation:
             3: "2026:09:24 09:49:30-04:00",
             2: "2026:09:24 09:50:00-04:00",
             5: "2026:09:24 09:50:30-04:00" }
+
+#### scanning lens and aperture (#19) ####
+
+SCAN_FNUMBER = "XMP-AnnotateFilmScans:ScannerFNumber"
+
+class TestScanAperture:
+    def test_none(self, tmp_path, monkeypatch):
+        info = read_shots(tmp_path, monkeypatch,
+            "Frame,Date,Time\n1,2026-09-24,09:49-04:00\n")
+        assert SCAN_FNUMBER not in info[1]
+
+    def test_command_line(self, tmp_path, monkeypatch):
+        info = read_shots(tmp_path, monkeypatch,
+            "Frame,Date,Time\n1,2026-09-24,09:49-04:00\n",
+            extra_args=[ "--scan-aperture", "f/8" ])
+        assert info[1][SCAN_FNUMBER] == 8.0
+
+    def test_header_overrides_command_line(self, tmp_path, monkeypatch):
+        info = read_shots(tmp_path, monkeypatch,
+            "--\nScanAperture: f/5.6\n--\nFrame,Date,Time\n1,2026-09-24,09:49-04:00\n",
+            extra_args=[ "--scan-aperture", "f/8" ])
+        assert info[1][SCAN_FNUMBER] == 5.6
+
+    def test_column_inherits_and_dash_restores_header(self, tmp_path, monkeypatch):
+        info = read_shots(tmp_path, monkeypatch,
+            "--\nScanAperture: f/8\n--\n"
+            "Frame,Date,Time,ScanAperture\n"
+            "1,2026-09-24,09:49-04:00,\n"
+            "2,,,f/11\n"
+            "3,,,\n"
+            "4,,,-\n",
+            nfiles=4)
+        assert [ info[i][SCAN_FNUMBER] for i in (1, 2, 3, 4) ] == [ 8.0, 11.0, 11.0, 8.0 ]
+
+    def test_invalid(self, tmp_path, monkeypatch):
+        with pytest.raises(ShotInfoFile.Error, match="f-stop"):
+            read_shots(tmp_path, monkeypatch,
+                "Frame,Date,Time,ScanAperture\n1,2026-09-24,09:49-04:00,8\n")
+
+class TestScanLens:
+    def test_header(self, tmp_path, monkeypatch):
+        cfg_csv = "--\nScanLens: Macro\n--\nFrame,Date,Time\n1,2026-09-24,09:49-04:00\n"
+        cfg = tmp_path / "cfg"
+        cfg.mkdir()
+        (cfg / "settings.json").write_text(json.dumps(SETTINGS))
+        monkeypatch.setenv(S.ENV_SETTINGS_DIR, str(cfg))
+        (tmp_path / "out").mkdir()
+        img = tmp_path / "img.jpg"
+        img.write_bytes(b"")
+        csv = tmp_path / "shots.csv"
+        csv.write_text(cfg_csv)
+        app = App([ "-d", str(tmp_path / "out"), "-s", str(csv), str(img) ])
+        ShotInfoFile(app).read_from_path(csv)
+        assert app.args.scan_lens == "Macro"
+
+    def test_unknown_in_header(self, tmp_path, monkeypatch):
+        with pytest.raises(ShotInfoFile.Error, match="lens"):
+            read_shots(tmp_path, monkeypatch,
+                "--\nScanLens: Nope\n--\nFrame,Date,Time\n1,2026-09-24,09:49-04:00\n")

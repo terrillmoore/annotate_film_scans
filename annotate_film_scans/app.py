@@ -28,6 +28,7 @@ import sys
 from typing import Union
 
 from .constants import Constants
+from . import scanner
 from . import settings as settings_module
 from .shotinfo import ShotInfoFile
 from .__version__ import __version__
@@ -39,6 +40,10 @@ from .__version__ import __version__
 ##############################################################################
 
 class App():
+    # 13.68 fixes CVE-2026-151084 (Perl code in image metadata is run
+    # when tags are copied)
+    MIN_EXIFTOOL_VERSION = (13, 68)
+
     def __init__(self, argv: list[str] | None = None):
         # load the constants
         self.constants = Constants()
@@ -67,6 +72,8 @@ class App():
             raise self.Error(f"Can't find exiftool config file: {self.exiftool_config}")
 
         self.settings_args = pre_args
+        self.warned_raw_suffixes = set()
+        self.exiftool_version_checked = False
         if pre_args.settings_dir is not None:
             self.settings_dir = pre_args.settings_dir.expanduser()
         else:
@@ -322,6 +329,17 @@ class App():
             help="author/rights for image (default: %(default)s)"
         )
         parser.add_argument(
+            "--scan-lens",
+            metavar="{lens}",
+            choices=settings['lens'],
+            help="lens settings entry for the scanning lens, used when the scan file doesn't name one"
+        )
+        parser.add_argument(
+            "--scan-aperture",
+            metavar="{f/N}",
+            help="aperture of the scanning lens, used when the scan file doesn't record one"
+        )
+        parser.add_argument(
             "--roll",
             help="Roll ID"
         )
@@ -445,6 +463,10 @@ class App():
         else:
             self._warn("no author set, so no creator or copyright is written; use --author, or set defaults.author in your settings")
 
+        # the scanning lens; values read from each file take precedence
+        if args.scan_lens != None:
+            attributes.update(scanner.scan_lens_tags(self.settings["lens"][args.scan_lens]))
+
         # display what we've done.
         self.log.debug("attributes: %s", attributes)
 
@@ -521,57 +543,24 @@ class App():
         copy_value("IFD0:Artist", name)
 
     def _copy(self, inpath: pathlib.Path, outpath: pathlib.Path, settings, frame_settings):
-        def _replace_settings(name: str, value: str | None = None) -> None:
-            if name in settings:
-                settings["XMP-AnnotateFilmScans-Scanner-" + name] = settings[name]
-                del settings[name]
-            if value != None:
-                settings[name] = value
-
         if frame_settings != None:
             settings.update(frame_settings)
 
-        # Unfortunately, for Sony ARW files, we need to keep make/model unchanged.
-        # This seems to be true for Panasonic RW2 files.
-        #
-        # Luckily, this is only true for negatives
-        scanner_json = self._read_make_model(inpath)
+        # what the file says about its scanner overrides the settings
+        file_values = self._read_scanner(inpath)
+        settings.update(scanner.scanner_tags(inpath, file_values))
 
-        keepMake = False
-        match inpath.suffix.lower():
-            case ".arw":
-                keepMake = True
-            case ".rw2":
-                keepMake = True
-            case ".dng":
-                # Sony DNGs get squirrely if the Make doesn't say "SONY"
-                # This might also be true for Panasonic, haven't tried yet.
-                if settings["IFD0:Make"] == "SONY":
-                    keepMake = True
-
-        if keepMake:
-            settings["XMP-AnnotateFilmScans:Make"] = settings["IFD0:Make"]
-            settings["XMP-AnnotateFilmScans:Model"] = settings["IFD0:Model"]
-            del settings["IFD0:Make"]
-            del settings["IFD0:Model"]
-        else:
-            if "Make" in scanner_json:
-                settings["XMP-AnalogExif:ScannerMaker"] = scanner_json["Make"]
-            if "Model" in scanner_json:
-                settings["XMP-AnalogExif:Scanner"] = scanner_json["Model"]
-
-        # Preserve the scan time as DateTimeDigitized. This used to be done
-        # with a "-XMP-exif:DateTimeDigitized<XMP:CreateDate" redirect, but
-        # exiftool 13.41 changed how tag arguments interact with -json=, so
-        # put the value in the JSON instead.
-        if "CreateDate" in scanner_json:
-            settings["XMP-exif:DateTimeDigitized"] = scanner_json["CreateDate"]
+        # Raw files: vendor maker notes depend on IFD0 Make/Model, so the
+        # film camera goes in our namespace instead.
+        if scanner.keeps_ifd0_make(inpath, file_values):
+            self._warn_untested_raw(inpath)
+            for tag in ("Make", "Model"):
+                if "IFD0:" + tag in settings:
+                    settings["XMP-AnnotateFilmScans:" + tag] = settings.pop("IFD0:" + tag)
 
         # now, set other settings
         if settings.get("EXIF:FocalLength") != None and settings.get("EXIF:MaxApertureValue") != None:
-            _replace_settings("XMP-aux:LensInfo",
-                            f"{settings["EXIF:FocalLength"].removesuffix("mm").strip().removesuffix(".00")}mm f/{settings["EXIF:MaxApertureValue"]}"
-                            )
+            settings["XMP-aux:LensInfo"] = f"{settings["EXIF:FocalLength"].removesuffix("mm").strip().removesuffix(".00")}mm f/{settings["EXIF:MaxApertureValue"]}"
         # the lens name, if the camera or lens settings give one
         lens_name = " ".join(
                         str(settings[tag])
@@ -579,20 +568,22 @@ class App():
                         if settings.get(tag) != None
                         )
         if lens_name != "":
-            _replace_settings("XMP-aux:Lens", lens_name)
+            settings["XMP-aux:Lens"] = lens_name
         if settings.get("XMP-aux:LensInfo") != None:
-            _replace_settings("ExifIFD:LensInfo",
-                            settings["XMP-aux:LensInfo"]
-                            )
+            settings["ExifIFD:LensInfo"] = settings["XMP-aux:LensInfo"]
         if settings.get("XMP-aux:Lens") != None:
-            _replace_settings("ExifIFD:LensModel",
-                              settings["XMP-aux:Lens"])
+            settings["ExifIFD:LensModel"] = settings["XMP-aux:Lens"]
 
         self._analogexif_to_comment(settings)
 
+        # standard tags the shot doesn't set lose the scanner's values
+        settings.update(scanner.clear_unset_tags(settings))
+
         json_settings_str = json.dumps(settings, indent=2)
+        # -f: a value of "-" deletes the tag
         args = [
                 *self._exiftool(),
+                "-f",
                 "-json=-",
                 "-o", str(outpath),
                 str(inpath)
@@ -604,6 +595,17 @@ class App():
             subprocess.run(args, input=json_settings_str, check=True, text=True)
         else:
             self.log.info("(skipping copy due to --dry-run)")
+
+    # once per suffix: raw formats other than those tested
+    def _warn_untested_raw(self, inpath: pathlib.Path) -> None:
+        suffix = inpath.suffix.lower()
+        if not scanner.is_untested_raw(inpath) or suffix in self.warned_raw_suffixes:
+            return
+        self.warned_raw_suffixes.add(suffix)
+        self._warn(
+            f"{suffix} files haven't been tested: IFD0 Make/Model are left as the scanning camera's "
+            "(the film camera goes in XMP-AnnotateFilmScans:Make/Model); check the output in your raw converter"
+            )
 
     def _analogexif_to_comment(self, settings: dict) -> dict:
         pattern = re.compile(r"(XMP-AnalogExif|Exif|XMP|ExifIFD|XMP-AnnotateFilmScans):(.*)", flags=re.IGNORECASE)
@@ -623,15 +625,42 @@ class App():
         settings["ExifIFD:UserComment"] = comment
         return settings
 
-    # exiftool command prefix; -config must be the first argument.
+    @staticmethod
+    def _parse_exiftool_version(text: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in text.strip().split("."))
+
+    def _check_exiftool_version(self) -> None:
+        minimum = ".".join(str(n) for n in self.MIN_EXIFTOOL_VERSION)
+        try:
+            result = subprocess.run([ "exiftool", "-ver" ], capture_output=True, check=True, text=True)
+        except (OSError, subprocess.CalledProcessError) as e:
+            raise self.Error(f"can't run exiftool (version {minimum} or later is needed): {e}")
+        text = result.stdout.strip()
+        try:
+            version = self._parse_exiftool_version(text)
+        except ValueError:
+            raise self.Error(f"can't read the exiftool version from `exiftool -ver`: {text!r}")
+        self.log.info("exiftool %s", text)
+        if version < self.MIN_EXIFTOOL_VERSION:
+            raise self.Error(
+                f"exiftool {text} is too old: version {minimum} or later is needed "
+                "(earlier versions are open to CVE-2026-151084); upgrade it and rerun"
+                )
+
+    # exiftool command prefix; -config must be the first argument. The
+    # first call checks the exiftool version.
     def _exiftool(self) -> list[str]:
+        if not self.exiftool_version_checked:
+            self._check_exiftool_version()
+            self.exiftool_version_checked = True
         return [ "exiftool", "-config", str(self.exiftool_config) ]
 
-    def _read_make_model(self, inpath):
-        args = [ *self._exiftool(), "-json", "-s", "-make", "-model", "-XMP:CreateDate", str(inpath) ]
+    # what the file says about the scanner (see scanner.READ_TAGS)
+    def _read_scanner(self, inpath: pathlib.Path) -> dict:
+        args = [ *self._exiftool(), "-json", "-s", "-G1", *scanner.READ_TAGS, str(inpath) ]
 
         self.log.info(" ".join(args))
         subprocess_result = subprocess.run(args, capture_output=True, check=True, text=True)
-        result = json.loads(subprocess_result.stdout)[0]
-        self.log.debug("_read_make_model: %s", result)
+        result = scanner.file_values(json.loads(subprocess_result.stdout)[0])
+        self.log.debug("_read_scanner: %s", result)
         return result

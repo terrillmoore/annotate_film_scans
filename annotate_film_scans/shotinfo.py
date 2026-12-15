@@ -23,6 +23,7 @@ import re
 from typing import Union, List
 from .__version__ import __version__
 from .constants import Constants
+from .scanner import TAG_SCANNER_FNUMBER
 
 #### The ShotInfoFile class
 class ShotInfoFile:
@@ -101,6 +102,14 @@ class ShotInfoFile:
             if p.has_option("Options", "devtemp"):
                 self.app.args.devtemp = p.get("Options", "devtemp", raw=True)
                 self.app.log.debug("_read_csv_from_stream: set devtemp: %s", self.app.args.devtemp)
+            if p.has_option("Options", "scanlens"):
+                self.app.args.scan_lens = p.get("Options", "scanlens", raw=True)
+                if not self.app.args.scan_lens in self.app.settings["lens"]:
+                    raise self.Error(f"ScanLens: not a known lens: {self.app.args.scan_lens}")
+                self.app.log.debug("_read_csv_from_stream: set scan_lens: %s", self.app.args.scan_lens)
+            if p.has_option("Options", "scanaperture"):
+                self.app.args.scan_aperture = p.get("Options", "scanaperture", raw=True)
+                self.app.log.debug("_read_csv_from_stream: set scan_aperture: %s", self.app.args.scan_aperture)
             if p.has_option("Options", "devnotes"):
                 self.app.args.devnotes = p.get("Options", "devnotes", raw=True)
                 self.app.log.debug("_read_csv_from_stream: set devnotes: %s", self.app.args.devnotes)
@@ -308,6 +317,8 @@ class ShotInfoFile:
         currentdevtime = self.app.args.devtime
         currentdevtemp = self.app.args.devtemp
         currentdevnotes = self.app.args.devnotes
+        defaultscanaperture = self.app.args.scan_aperture
+        currentscanaperture = defaultscanaperture
 
         for row in rows:
             newcamera = self._extend_setting(row, "camera", currentcamera, "camera")
@@ -376,6 +387,15 @@ class ShotInfoFile:
             else:
                 currentcomment = None
                 row["comment"] = None
+
+            # '-' returns to the header or command-line value; empty
+            # inherits; other non-empty sets the value.
+            if "scanaperture" in row and row["scanaperture"] != None:
+                if row["scanaperture"] == "-":
+                    currentscanaperture = defaultscanaperture
+                else:
+                    currentscanaperture = row["scanaperture"]
+            row["scanaperture"] = currentscanaperture
 
             if "devtime" in row and row["devtime"] != None:
                 currentdevtime = row["devtime"]
@@ -590,6 +610,9 @@ class ShotInfoFile:
         else:
             put_value("ExifIFD:ExposureTime", get_exposure(row, "exposure"))
             put_value("ExifIFD:FNumber", get_fnumber(row, "aperture"))
+            if row["scanaperture"] == "?":
+                raise self.Error(f"invalid f-stop for ScanAperture: ? (leave it empty instead): line {row['line_num']}")
+            put_value(TAG_SCANNER_FNUMBER, get_fnumber(row, "scanaperture"))
 
             if "filter" in row:
                 put_value("XMP-AnalogExif:Filter", row["filter"])

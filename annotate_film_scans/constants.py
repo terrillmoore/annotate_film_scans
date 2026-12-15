@@ -41,7 +41,8 @@ class Constants:
                 "developer",
                 "devtime",
                 "devtemp",
-                "devnotes"
+                "devnotes",
+                "scanaperture"
         }
 
         re_fstop = r"f/(\d+(\.\d*)?)"

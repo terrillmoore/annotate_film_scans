@@ -44,7 +44,7 @@ Your cameras, lenses, author name, and so forth go in your own [settings](#setti
 You'll need:
 
 - Python 3.13 or later, and [`uv`](https://docs.astral.sh/uv/) (which can install Python for you).
-- `exiftool`, installed separately and on your `PATH`:
+- `exiftool` 13.68 or later, installed separately and on your `PATH`. annotate-film-scans refuses to run with an earlier version; versions 13.20 through 13.67 can run Perl code found in image metadata ([CVE-2026-151084](https://www.cve.org/CVERecord?id=CVE-2026-151084)).
 
   | System | Command
   |--------|--------
@@ -217,14 +217,15 @@ Finally, I import the `tagged` directory into Lightroom.
 usage: annotate_film_scans [-h] [--verbose] [--settings-dir {dir}] [--builtin-settings {file} | --no-builtin-settings]
                            [--no-user-settings] [--init-settings [{file}]] [--check-settings] [--version]
                            [--dir DIR] [--forward] [--camera {...}] [--lens {...}] [--film {...}] [--lab {...}]
-                           [--process {...}] [--author {...}] [--roll ROLL] [--time-delta {time-delta}]
+                           [--process {...}] [--author {...}] [--scan-lens {lens}] [--scan-aperture {f/N}]
+                           [--roll ROLL] [--time-delta {time-delta}]
                            [--shot-info-file {shot-info-csv}] [--date {date-iso-8601}] [--dry-run]
                            [--developer {developer_name}] [--development_time {devtime}]
                            [--development_temperature {devtemp}] [--development_notes {notes}]
                            {InputFile} [{InputFile} ...]
 ```
 
-The choices for `--camera`, `--lens`, `--film`, `--lab`, `--process`, and `--author` are the entries in your settings; `annotate-film-scans --check-settings` lists them. Defaults come from the `defaults` section of the settings.
+The choices for `--camera`, `--lens`, `--scan-lens`, `--film`, `--lab`, `--process`, and `--author` are the entries in your settings; `annotate-film-scans --check-settings` lists them. Defaults come from the `defaults` section of the settings.
 
 Annotate film scans, coping and numbering appropriately
 
@@ -255,6 +256,8 @@ Options:
 | `--lab` _LAB_         | lab used for processing image: a `lab` entry from your settings
 | `--process` _PROCESS_   | process used for image: a `process` entry from your settings
 | `--author` _NAME_     | author/rights for image: an `author` entry from your settings. With no author, no creator or copyright is written.
+| `--scan-lens` _LENS_  | scanning lens: a `lens` entry from your settings, used when the scan file doesn't name a lens (see [Scanner metadata](#scanner-metadata))
+| `--scan-aperture` _f/N_ | aperture of the scanning lens, used when the scan file doesn't record one
 | `--roll` _ROLL_       | Roll ID
 | <code>&#8209;&#8209;time&#8209;delta</code>&nbsp;_{time&#8209;delta}_,<br/>`-T` _{time-delta}_ | Assumed interval between shots in frame sequences (in seconds) (default 30)
 | <code>&#8209;&#8209;shot&#8209;info&#8209;file</code>&nbsp;_{shot&#8209;info&#8209;csv}_,<br/>`-s` _{shot-info-csv}_ | name of per-shot info file as a `.csv` or `.txt` file. The first row is a header defining the fields. The file may begin with file-wide settings using a YAML-like prefix delimited by lines consisting solely of "<code>&#8209;&#8209;</code>".
@@ -276,6 +279,8 @@ If the first line is `--`, the lines up to the next `--` are options for the who
 | `TimeDelta` | seconds between shots when times are filled in automatically (same as `--time-delta`)
 | `Camera`, `Lens`, `Film`, `Lab`, `Process`, `Developer` | initial entry from your settings
 | `DevTime`, `DevTemp`, `DevNotes` | initial development time, temperature, notes
+| `ScanLens` | scanning lens, a `lens` entry from your settings (same as `--scan-lens`)
+| `ScanAperture` | aperture of the scanning lens, e.g. `f/8` (same as `--scan-aperture`)
 
 #### Columns
 
@@ -298,10 +303,34 @@ Column names are case-insensitive, may appear in any order, and all but `Frame` 
 | `DevTime` | development time in minutes, `M` or `M:SS`; `?` if not recorded
 | `DevTemp` | development temperature in degrees C, e.g. `20.4`; `?` if not recorded
 | `DevNotes` | development notes
+| `ScanAperture` | aperture of the scanning lens for this frame, e.g. `f/8`, when it differs from the `ScanAperture` header option; `-` returns to the header (or command-line) value
 
 Rows without a `Time` are given the time of the previous row's last frame plus the time delta. Skipped frames take up time the same way, so times stay the same whether or not you scan every frame. If no row has a time, `--date` gives the base date and time.
 
 Scan files are assigned to frames in order, skipping `skip` frames. Unless `--forward` (or `Forward: true`) is given, the files named on the command line are used in reverse order.
+
+### Scanner metadata
+
+A scan file describes the scanner or scanning camera, not the film camera. Before writing, the program reads the scanner's values from the file and saves them in scanner tags:
+
+| Tag | From the scan file
+|-----|-------------------
+| `XMP-AnalogExif:ScannerMaker`, `Scanner` | `Make`, `Model`
+| `XMP-AnalogExif:ScannerSoftware` | `Software`
+| `XMP-AnnotateFilmScans:ScannerSerialNumber` | `SerialNumber`, or the maker-note `InternalSerialNumber`
+| `XMP-AnnotateFilmScans:ScannerLens` | `LensModel`, or the maker-note `LensType`
+| `XMP-AnnotateFilmScans:ScannerFocalLength`, `ScannerFNumber`, `ScannerExposureTime` | `FocalLength`, `FNumber`, `ExposureTime`
+| `XMP-AnnotateFilmScans:ScannerISO` | `IFD0:ISO` (Panasonic raw), or else `ExifIFD:ISO`
+| `XMP-AnnotateFilmScans:ScanDate`, `XMP-exif:DateTimeDigitized` | raw files: `DateTimeOriginal`; other files: `XMP:CreateDate`, or else `DateTimeOriginal`
+| `XMP-AnnotateFilmScans:ScannerNotes` | `Make`, when there is no `Model` (drum-scanner software may put its settings in `Make`)
+
+A lens of `NO-LENS` or `Unknown`, and a focal length or f-number of 0, count as no value. For a manual scanning lens, give the lens with `ScanLens` and the aperture with `ScanAperture` (header options, command-line options, or a per-frame `ScanAperture` column); values in the scan file take precedence over them.
+
+The standard exposure, ISO, focal length, lens and serial-number tags (EXIF and XMP) are then cleared unless the shot-info file or settings give a value for them, so the scanner's settings aren't shown as the film shot's.
+
+Raw files keep the scanning camera's EXIF Make and Model, because the camera maker's notes may depend on them; the film camera goes in `XMP-AnnotateFilmScans:Make` and `Model`. Sony DNG files are treated the same way. Only ARW and RW2 files have been tested; other raw formats get the same treatment, with a warning.
+
+Files converted from a raw scan (for example, TIFFs from Photoshop) no longer carry the serial number, the lens, or the time of the scan; their `ScanDate` is the conversion time.
 
 ## Settings
 
