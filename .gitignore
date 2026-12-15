@@ -7,3 +7,6 @@ dist
 .venv
 .pytest_cache
 __pycache__
+
+# Claude Code session handoff notes
+.session-handoff.md
