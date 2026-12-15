@@ -35,10 +35,11 @@ RAW_SUFFIXES = frozenset({
 # the same way, with a warning.
 TESTED_RAW_SUFFIXES = frozenset({ ".arw", ".rw2" })
 
-# exiftool arguments for the read pass; with -s and no -G, the JSON keys
-# are the bare tag names.
+# exiftool arguments for the read pass, which uses -G1; file_values()
+# turns its JSON keys into bare tag names. IFD0:ISO (Panasonic raw) keeps
+# its group, apart from ExifIFD:ISO.
 READ_TAGS = [
-    "-IFD0:Make", "-IFD0:Model", "-IFD0:Software",
+    "-IFD0:Make", "-IFD0:Model", "-IFD0:Software", "-IFD0:ISO",
     "-SerialNumber", "-InternalSerialNumber",
     "-LensModel", "-LensType",
     "-ExifIFD:FocalLength", "-ExifIFD:FNumber", "-ExifIFD:ExposureTime", "-ExifIFD:ISO",
@@ -69,6 +70,16 @@ CLEARABLE_TAGS = [
 DELETE = "-"
 
 _NO_LENS = re.compile(r"no[- ]lens|^unknown|^n/a$|^none$|^-*$", flags=re.IGNORECASE)
+
+# JSON keys that keep their group in file_values()
+_GROUP_KEPT = frozenset({ "IFD0:ISO" })
+
+def file_values(raw: dict) -> dict:
+    """ the read pass's JSON object (-G1 keys), keyed by bare tag name """
+    result = {}
+    for key, value in raw.items():
+        result[key if key in _GROUP_KEPT else key.rpartition(":")[2]] = value
+    return result
 
 def is_raw(path: pathlib.Path) -> bool:
     return path.suffix.lower() in RAW_SUFFIXES
@@ -136,7 +147,9 @@ def scanner_tags(path: pathlib.Path, file_values: dict) -> dict:
     put(P + "ScannerFNumber", _positive(file_values.get("FNumber")))
     if _positive(file_values.get("ExposureTime")) is not None:
         put(P + "ScannerExposureTime", _text(file_values.get("ExposureTime")))
-    iso = _positive(file_values.get("ISO"))
+    # IFD0:ISO, where present, is the raw ISO; writing the film's
+    # EXIF:ISO overwrites it
+    iso = _positive(file_values.get("IFD0:ISO")) or _positive(file_values.get("ISO"))
     put(P + "ScannerISO", int(iso) if iso is not None else None)
 
     date = scan_date(path, file_values)

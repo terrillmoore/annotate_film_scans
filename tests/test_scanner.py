@@ -125,6 +125,14 @@ class TestScannerTags:
         assert t[P + "ScannerNotes"] == DRUM["Make"]
         assert t[A + "ScannerSoftware"] == "Adobe Photoshop CS5 Windows"
 
+    def test_ifd0_iso_preferred(self):
+        t = tags("a.rw2", { "IFD0:ISO": 200, "ISO": 400 })
+        assert t[P + "ScannerISO"] == 200
+
+    def test_ifd0_iso_alone(self):
+        t = tags("a.rw2", { "IFD0:ISO": 200 })
+        assert t[P + "ScannerISO"] == 200
+
     def test_serial_number_preferred(self):
         t = tags("a.jpg", { "SerialNumber": "123", "InternalSerialNumber": "abc" })
         assert t[P + "ScannerSerialNumber"] == "123"
@@ -179,3 +187,20 @@ class TestClearUnsetTags:
     def test_scanner_tags_dont_count(self):
         cleared = scanner.clear_unset_tags({ P + "ScannerFNumber": 8.0 })
         assert cleared["ExifIFD:FNumber"] == "-"
+
+class TestFileValues:
+    def test_groups_removed(self):
+        raw = {
+            "SourceFile": "a.rw2",
+            "IFD0:Make": "Panasonic",
+            "IFD0:ISO": 200,
+            "ExifIFD:ISO": 400,
+            "Panasonic:InternalSerialNumber": "x",
+            }
+        assert scanner.file_values(raw) == {
+            "SourceFile": "a.rw2",
+            "Make": "Panasonic",
+            "IFD0:ISO": 200,
+            "ISO": 400,
+            "InternalSerialNumber": "x",
+            }

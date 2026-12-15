@@ -657,10 +657,10 @@ class App():
 
     # what the file says about the scanner (see scanner.READ_TAGS)
     def _read_scanner(self, inpath: pathlib.Path) -> dict:
-        args = [ *self._exiftool(), "-json", "-s", *scanner.READ_TAGS, str(inpath) ]
+        args = [ *self._exiftool(), "-json", "-s", "-G1", *scanner.READ_TAGS, str(inpath) ]
 
         self.log.info(" ".join(args))
         subprocess_result = subprocess.run(args, capture_output=True, check=True, text=True)
-        result = json.loads(subprocess_result.stdout)[0]
+        result = scanner.file_values(json.loads(subprocess_result.stdout)[0])
         self.log.debug("_read_scanner: %s", result)
         return result

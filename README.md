@@ -319,7 +319,8 @@ A scan file describes the scanner or scanning camera, not the film camera. Befor
 | `XMP-AnalogExif:ScannerSoftware` | `Software`
 | `XMP-AnnotateFilmScans:ScannerSerialNumber` | `SerialNumber`, or the maker-note `InternalSerialNumber`
 | `XMP-AnnotateFilmScans:ScannerLens` | `LensModel`, or the maker-note `LensType`
-| `XMP-AnnotateFilmScans:ScannerFocalLength`, `ScannerFNumber`, `ScannerExposureTime`, `ScannerISO` | `FocalLength`, `FNumber`, `ExposureTime`, `ISO`
+| `XMP-AnnotateFilmScans:ScannerFocalLength`, `ScannerFNumber`, `ScannerExposureTime` | `FocalLength`, `FNumber`, `ExposureTime`
+| `XMP-AnnotateFilmScans:ScannerISO` | `IFD0:ISO` (Panasonic raw), or else `ExifIFD:ISO`
 | `XMP-AnnotateFilmScans:ScanDate`, `XMP-exif:DateTimeDigitized` | raw files: `DateTimeOriginal`; other files: `XMP:CreateDate`, or else `DateTimeOriginal`
 | `XMP-AnnotateFilmScans:ScannerNotes` | `Make`, when there is no `Model` (drum-scanner software may put its settings in `Make`)
 
