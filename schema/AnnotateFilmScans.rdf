@@ -84,4 +84,60 @@
     <rdfs:isDefinedBy rdf:resource="&ns;"/>
   </rdf:Property>
 
+  <rdf:Property rdf:about="&ns;ScanDate">
+    <rdfs:label xml:lang="en-US">Scan date</rdfs:label>
+    <rdfs:comment xml:lang="en-US">When the scanner (or scanning camera) made the scan, as recorded in the scan file. For files converted from a raw scan, this is the conversion time</rdfs:comment>
+    <rdfs:range rdf:resource="&xsd;dateTime"/>
+    <rdfs:isDefinedBy rdf:resource="&ns;"/>
+  </rdf:Property>
+
+  <rdf:Property rdf:about="&ns;ScannerExposureTime">
+    <rdfs:label xml:lang="en-US">Scanner exposure time</rdfs:label>
+    <rdfs:comment xml:lang="en-US">Exposure time the scanning camera used, in seconds, as a fraction or decimal (for example, 1/1600)</rdfs:comment>
+    <rdfs:range rdf:resource="&xsd;string"/>
+    <rdfs:isDefinedBy rdf:resource="&ns;"/>
+  </rdf:Property>
+
+  <rdf:Property rdf:about="&ns;ScannerFNumber">
+    <rdfs:label xml:lang="en-US">Scanner f-number</rdfs:label>
+    <rdfs:comment xml:lang="en-US">Aperture of the scanning lens, from the scan file or, for a manual lens, from the shot-info file</rdfs:comment>
+    <rdfs:range rdf:resource="&xsd;decimal"/>
+    <rdfs:isDefinedBy rdf:resource="&ns;"/>
+  </rdf:Property>
+
+  <rdf:Property rdf:about="&ns;ScannerFocalLength">
+    <rdfs:label xml:lang="en-US">Scanner focal length</rdfs:label>
+    <rdfs:comment xml:lang="en-US">Focal length of the scanning lens, in millimeters</rdfs:comment>
+    <rdfs:range rdf:resource="&xsd;decimal"/>
+    <rdfs:isDefinedBy rdf:resource="&ns;"/>
+  </rdf:Property>
+
+  <rdf:Property rdf:about="&ns;ScannerISO">
+    <rdfs:label xml:lang="en-US">Scanner ISO</rdfs:label>
+    <rdfs:comment xml:lang="en-US">ISO speed the scanning camera used</rdfs:comment>
+    <rdfs:range rdf:resource="&xsd;integer"/>
+    <rdfs:isDefinedBy rdf:resource="&ns;"/>
+  </rdf:Property>
+
+  <rdf:Property rdf:about="&ns;ScannerLens">
+    <rdfs:label xml:lang="en-US">Scanner lens</rdfs:label>
+    <rdfs:comment xml:lang="en-US">Scanning lens, from the scan file or, for a manual lens, from the settings</rdfs:comment>
+    <rdfs:range rdf:resource="&xsd;string"/>
+    <rdfs:isDefinedBy rdf:resource="&ns;"/>
+  </rdf:Property>
+
+  <rdf:Property rdf:about="&ns;ScannerNotes">
+    <rdfs:label xml:lang="en-US">Scanner notes</rdfs:label>
+    <rdfs:comment xml:lang="en-US">Scanner information that fits no other tag, such as an EXIF Make value that is not a manufacturer name (some drum-scanner software puts its settings there)</rdfs:comment>
+    <rdfs:range rdf:resource="&xsd;string"/>
+    <rdfs:isDefinedBy rdf:resource="&ns;"/>
+  </rdf:Property>
+
+  <rdf:Property rdf:about="&ns;ScannerSerialNumber">
+    <rdfs:label xml:lang="en-US">Scanner serial number</rdfs:label>
+    <rdfs:comment xml:lang="en-US">Serial number of the scanner or scanning camera body</rdfs:comment>
+    <rdfs:range rdf:resource="&xsd;string"/>
+    <rdfs:isDefinedBy rdf:resource="&ns;"/>
+  </rdf:Property>
+
 </rdf:RDF>
