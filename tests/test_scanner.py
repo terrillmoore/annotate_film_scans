@@ -165,7 +165,7 @@ class TestScanLensTags:
 class TestClearUnsetTags:
     def test_nothing_set(self):
         cleared = scanner.clear_unset_tags({})
-        for tag in ( "ExifIFD:ExposureTime", "ExifIFD:FNumber", "ExifIFD:ISO",
+        for tag in ( "ExifIFD:ExposureTime", "ExifIFD:FNumber", "ExifIFD:ISO", "IFD0:ISO",
                      "ExifIFD:FocalLength", "ExifIFD:LensModel", "ExifIFD:LensInfo",
                      "ExifIFD:SerialNumber", "XMP-aux:Lens" ):
             assert cleared[tag] == "-"
@@ -178,6 +178,7 @@ class TestClearUnsetTags:
             })
         assert "ExifIFD:ExposureTime" not in cleared
         assert "ExifIFD:ISO" not in cleared
+        assert "IFD0:ISO" not in cleared
         assert "XMP-exifEX:LensModel" not in cleared
         # the same name in the other family is still cleared
         assert cleared["XMP-exif:ISO"] == "-"

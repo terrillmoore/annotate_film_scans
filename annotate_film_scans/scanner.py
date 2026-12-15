@@ -53,7 +53,7 @@ READ_TAGS = [
 CLEARABLE_TAGS = [
     "ExifIFD:ExposureTime", "ExifIFD:ShutterSpeedValue",
     "ExifIFD:FNumber", "ExifIFD:ApertureValue", "ExifIFD:MaxApertureValue",
-    "ExifIFD:ISO",
+    "ExifIFD:ISO", "IFD0:ISO",
     "ExifIFD:FocalLength", "ExifIFD:FocalLengthIn35mmFormat",
     "ExifIFD:LensMake", "ExifIFD:LensModel", "ExifIFD:LensInfo",
     "ExifIFD:LensSerialNumber", "ExifIFD:SerialNumber",
