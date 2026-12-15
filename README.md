@@ -413,7 +413,7 @@ The schema used by AnalogExif is described at https://analogexif.sourceforge.net
 
 Information that AnalogExif doesn't cover goes in the `AnnotateFilmScans` namespace, `https://github.com/terrillmoore/annotate_film_scans/ns/1.0/`, described by [`schema/AnnotateFilmScans.rdf`](schema/AnnotateFilmScans.rdf).
 
-exiftool doesn't know either namespace by itself; the program passes it `annotate_film_scans/exiftool.config` with `-config`.
+exiftool can't write either namespace by itself; the program passes it `annotate_film_scans/exiftool.config` with `-config`.
 
 exiftool reads both namespaces from the prefixes stored in the file, so `exiftool -G1` shows the tags without the config file.
 
