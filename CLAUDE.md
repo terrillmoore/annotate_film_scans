@@ -8,7 +8,7 @@ annotate-film-scans is a CLI tool that batch-annotates film scan images (JPEG, T
 
 ## Build and Run
 
-Requires Python >= 3.13, `uv`, and `exiftool` (installed separately via Homebrew/apt/scoop).
+Requires Python >= 3.13, `uv`, and `exiftool` >= 13.68 (installed separately via Homebrew/apt/scoop). `App.MIN_EXIFTOOL_VERSION` holds the minimum; the first `App._exiftool()` call checks it and stops with an error if exiftool is older (CVE-2026-151084).
 
 ```bash
 make test        # run the tests (uv run pytest)

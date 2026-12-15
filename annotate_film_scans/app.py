@@ -40,6 +40,10 @@ from .__version__ import __version__
 ##############################################################################
 
 class App():
+    # 13.68 fixes CVE-2026-151084 (Perl code in image metadata is run
+    # when tags are copied)
+    MIN_EXIFTOOL_VERSION = (13, 68)
+
     def __init__(self, argv: list[str] | None = None):
         # load the constants
         self.constants = Constants()
@@ -68,6 +72,7 @@ class App():
             raise self.Error(f"Can't find exiftool config file: {self.exiftool_config}")
 
         self.settings_args = pre_args
+        self.exiftool_version_checked = False
         if pre_args.settings_dir is not None:
             self.settings_dir = pre_args.settings_dir.expanduser()
         else:
@@ -607,8 +612,34 @@ class App():
         settings["ExifIFD:UserComment"] = comment
         return settings
 
-    # exiftool command prefix; -config must be the first argument.
+    @staticmethod
+    def _parse_exiftool_version(text: str) -> tuple[int, ...]:
+        return tuple(int(part) for part in text.strip().split("."))
+
+    def _check_exiftool_version(self) -> None:
+        minimum = ".".join(str(n) for n in self.MIN_EXIFTOOL_VERSION)
+        try:
+            result = subprocess.run([ "exiftool", "-ver" ], capture_output=True, check=True, text=True)
+        except (OSError, subprocess.CalledProcessError) as e:
+            raise self.Error(f"can't run exiftool (version {minimum} or later is needed): {e}")
+        text = result.stdout.strip()
+        try:
+            version = self._parse_exiftool_version(text)
+        except ValueError:
+            raise self.Error(f"can't read the exiftool version from `exiftool -ver`: {text!r}")
+        self.log.info("exiftool %s", text)
+        if version < self.MIN_EXIFTOOL_VERSION:
+            raise self.Error(
+                f"exiftool {text} is too old: version {minimum} or later is needed "
+                "(earlier versions are open to CVE-2026-151084); upgrade it and rerun"
+                )
+
+    # exiftool command prefix; -config must be the first argument. The
+    # first call checks the exiftool version.
     def _exiftool(self) -> list[str]:
+        if not self.exiftool_version_checked:
+            self._check_exiftool_version()
+            self.exiftool_version_checked = True
         return [ "exiftool", "-config", str(self.exiftool_config) ]
 
     # what the file says about the scanner (see scanner.READ_TAGS)

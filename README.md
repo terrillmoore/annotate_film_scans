@@ -44,7 +44,7 @@ Your cameras, lenses, author name, and so forth go in your own [settings](#setti
 You'll need:
 
 - Python 3.13 or later, and [`uv`](https://docs.astral.sh/uv/) (which can install Python for you).
-- `exiftool`, installed separately and on your `PATH`:
+- `exiftool` 13.68 or later, installed separately and on your `PATH`. annotate-film-scans refuses to run with an earlier version; versions 13.20 through 13.67 can run Perl code found in image metadata ([CVE-2026-151084](https://www.cve.org/CVERecord?id=CVE-2026-151084)).
 
   | System | Command
   |--------|--------
