@@ -59,6 +59,11 @@
             "XMP-AnalogExif:Film": "Fujifilm Fujicolor C200",
             "EXIF:ISO": 200
         },
+        "Velvia 50": {
+            "XMP-AnalogExif:FilmMaker": "Fujifilm",
+            "XMP-AnalogExif:Film": "Fujifilm Velvia 50 RVP",
+            "EXIF:ISO": 50
+        },
         "Ektar 100": {
             "XMP-AnalogExif:FilmMaker": "Kodak",
             "XMP-AnalogExif:Film": "Kodak Ektar 100",
@@ -184,6 +189,9 @@
         },
         "DD-X 1+4": {
             "XMP-AnalogExif:Developer": "Ilford Ilfotec DD-X diluted 1+4"
+        },
+        "Kodak C-41 4-part": {
+            "XMP-AnalogExif:Developer": "Kodak Color Negative C-41 Film Processing Kit"
         }
     },
     "defaults": {
